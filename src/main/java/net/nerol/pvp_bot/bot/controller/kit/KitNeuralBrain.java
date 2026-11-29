@@ -35,6 +35,7 @@ public final class KitNeuralBrain implements BotBrain {
     private static final class Spec {
         int obs_dim; int actions; String kit; String[] obs_names; String[] action_names;
         String[] branch_names; int[] branch_sizes;
+        Boolean ranged_script;                // false = the policy shoots by itself (no scripted ranged layer)
     }
     private static final class Fixture { String[] obs_names; Case[] cases; }
     private static final class Case { KitObservation.Raw raw; float[] obs; }
@@ -44,13 +45,19 @@ public final class KitNeuralBrain implements BotBrain {
     private final int[] branchSizes;          // null = one action per tick (arg-max over all outputs)
     private final int itemBranch;             // index of the "item" / "click" branches, -1 if absent
     private final int clickBranch;
-    private final KitRangedScript ranged;     // null = no scripted ranged layer (non-branching or no bow)
+    private final KitRangedScript ranged;     // null = no scripted ranged layer (non-branching, no bow, or turned off)
+    private final boolean leadAim;            // lead the target while holding a bow/crossbow
     private final boolean aimLock;
     private Vec3 prevSelf;
     private Vec3 prevTarget;
     private LivingEntity lastTarget;
 
     public KitNeuralBrain() {
+        this(null);
+    }
+
+    /** @param rangedScript true/false turns the scripted ranged layer on/off; null = use the json's setting */
+    public KitNeuralBrain(Boolean rangedScript) {
         Spec spec = readJson(POLICY_RESOURCE, Spec.class);
         if (spec == null) {
             throw new IllegalStateException("policy resource not found on classpath: " + POLICY_RESOURCE);
@@ -86,7 +93,9 @@ public final class KitNeuralBrain implements BotBrain {
         this.clickBranch = bn.indexOf("click");
         java.util.List<KitAction> acts = Arrays.asList(actions);
         boolean canShoot = acts.contains(KitAction.HOLD_BOW) || acts.contains(KitAction.HOLD_CROSSBOW);
-        this.ranged = itemBranch >= 0 && clickBranch >= 0 && canShoot ? new KitRangedScript() : null;
+        this.leadAim = itemBranch >= 0 && clickBranch >= 0 && canShoot;
+        boolean useScript = rangedScript != null ? rangedScript : !Boolean.FALSE.equals(spec.ranged_script);
+        this.ranged = leadAim && useScript ? new KitRangedScript() : null;
         this.policy = NeuralPolicy.load(POLICY_RESOURCE, names.length);
         if (policy.numActions() != actions.length) {
             throw new IllegalStateException("policy_kit.json has " + policy.numActions() + " outputs but "
@@ -97,6 +106,7 @@ public final class KitNeuralBrain implements BotBrain {
                         + " " + Arrays.toString(branchSizes));
         if (ranged != null) System.out.println("Kit scripted ranged layer on (far >= "
                 + KitRangedScript.FAR + ", near < " + KitRangedScript.NEAR + ")");
+        else if (leadAim) System.out.println("Kit scripted ranged layer off (policy shoots by itself)");
         checkParity();
     }
 
@@ -109,7 +119,7 @@ public final class KitNeuralBrain implements BotBrain {
         if (aimLock) {
             pack.setLookAtTarget(true);
         }
-        pack.setLeadAim(ranged != null);
+        pack.setLeadAim(leadAim);
         Vec3 self = bot.position();
         Vec3 tgt = target.position();
         if (prevSelf != null) {

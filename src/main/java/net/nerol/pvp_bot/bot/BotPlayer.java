@@ -78,6 +78,11 @@ public class BotPlayer extends ServerPlayer {
     }
 
     private static BotBrain makeBrain(BrainType type) {
+        return makeBrain(type, null);
+    }
+
+    /** @param rangedScript kit_neural only: turn the scripted ranged layer on/off; null = policy json's setting */
+    private static BotBrain makeBrain(BrainType type, Boolean rangedScript) {
         try {
             return switch (type) {
                 case QTABLE -> new QTableBrain();
@@ -88,7 +93,7 @@ public class BotPlayer extends ServerPlayer {
                         GenomeLoader.loadOrDefault(GenomeLoader.TD_MAX_RESOURCE, Genome.tdMax()));
                 case IMPROVE -> new ParameterizedFSMBrain(
                         GenomeLoader.loadOrDefault(GenomeLoader.IMPROVE_RESOURCE, Genome.improve()));
-                case KIT_NEURAL -> new KitNeuralBrain();
+                case KIT_NEURAL -> new KitNeuralBrain(rangedScript);
             };
         } catch (Exception e) {
             System.out.printf("Failed to load %s brain, bot will idle: %s%n", type, e.getMessage());
@@ -99,7 +104,11 @@ public class BotPlayer extends ServerPlayer {
     /** Swap this bot's brain at runtime (e.g. from {@code /pvpbot brain}). Returns false if the
      *  requested brain's policy file couldn't be loaded — the current brain is then kept. */
     public boolean setBrain(BrainType type) {
-        BotBrain b = makeBrain(type);
+        return setBrain(type, null);
+    }
+
+    public boolean setBrain(BrainType type, Boolean rangedScript) {
+        BotBrain b = makeBrain(type, rangedScript);
         if (b == null) {
             return false;
         }

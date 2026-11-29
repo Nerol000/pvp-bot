@@ -178,7 +178,21 @@ public final class BotCommand {
                                         .executes(ctx -> setBrain(
                                                 ctx.getSource(),
                                                 StringArgumentType.getString(ctx, "bot"),
-                                                StringArgumentType.getString(ctx, "type")))
+                                                StringArgumentType.getString(ctx, "type"),
+                                                null))
+                                        // kit_neural only: script = scripted ranged layer on, noscript = off
+                                        .then(Commands.argument("ranged", StringArgumentType.word())
+                                                .suggests((ctx, builder) -> {
+                                                    builder.suggest("script");
+                                                    builder.suggest("noscript");
+                                                    return builder.buildFuture();
+                                                })
+                                                .executes(ctx -> setBrain(
+                                                        ctx.getSource(),
+                                                        StringArgumentType.getString(ctx, "bot"),
+                                                        StringArgumentType.getString(ctx, "type"),
+                                                        StringArgumentType.getString(ctx, "ranged")))
+                                        )
                                 )
                         )
                 )
@@ -260,7 +274,7 @@ public final class BotCommand {
         return 1;
     }
 
-    private static int setBrain(CommandSourceStack src, String botName, String type) throws CommandSyntaxException {
+    private static int setBrain(CommandSourceStack src, String botName, String type, String ranged) throws CommandSyntaxException {
         BrainType brain;
         try {
             brain = BrainType.valueOf(type.toUpperCase(Locale.ROOT));
@@ -268,11 +282,25 @@ public final class BotCommand {
             throw new SimpleCommandExceptionType(Component.literal(
                     "Brain must be one of: qtable, neural, fsm, champion, td_max, improve, kit_neural")).create();
         }
+        Boolean rangedScript = null;
+        if (ranged != null) {
+            if (brain != BrainType.KIT_NEURAL) {
+                throw new SimpleCommandExceptionType(Component.literal(
+                        "script/noscript only applies to kit_neural")).create();
+            }
+            switch (ranged.toLowerCase(Locale.ROOT)) {
+                case "script" -> rangedScript = true;
+                case "noscript" -> rangedScript = false;
+                default -> throw new SimpleCommandExceptionType(Component.literal(
+                        "Last argument must be script or noscript")).create();
+            }
+        }
+        final String suffix = rangedScript == null ? "" : rangedScript ? " (scripted ranged on)" : " (scripted ranged off)";
         for (ServerPlayer player : src.getServer().getPlayerList().getPlayers()) {
             if (player instanceof BotPlayer bot && bot.getName().getString().equalsIgnoreCase(botName)) {
-                if (bot.setBrain(brain)) {
+                if (bot.setBrain(brain, rangedScript)) {
                     src.sendSuccess(() -> Component.literal(
-                            "Set " + bot.getName().getString() + "'s brain to " + brain.name().toLowerCase(Locale.ROOT)), false);
+                            "Set " + bot.getName().getString() + "'s brain to " + brain.name().toLowerCase(Locale.ROOT) + suffix), false);
                     return 1;
                 }
                 throw new SimpleCommandExceptionType(Component.literal(
